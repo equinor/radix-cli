@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.40.4](https://github.com/equinor/radix-cli/compare/v1.40.3..v1.40.4) - 2026-12-16
+
+### 🐛 Bug Fixes
+
+- *(chore)* Bump dependencies (#224) - ([b983127](https://github.com/equinor/radix-cli/commit/b983127787064d019b71b70f529aaf30a5f16046)) by @nilsgstrabo in [#224](https://github.com/equinor/radix-cli/pull/224)
+
+
 ## [1.40.3](https://github.com/equinor/radix-cli/compare/v1.40.2..v1.40.3) - 2026-11-09
 
 ### 🐛 Bug Fixes
