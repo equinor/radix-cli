@@ -27,9 +27,11 @@ type AuxiliaryResourceDeployment struct {
 	// - Consistent: All replicas are running with the desired state
 	// - Reconciling: Waiting for new replicas to enter desired state
 	// - Stopped: Replica count is set to 0
+	// - Restarting: User has triggered restart, but this is not reconciled
+	// - Outdated: Deployment is not yet updated to the active RadixDeployment
 	// Example: Consistent
 	// Required: true
-	// Enum: ["Stopped","Consistent","Reconciling"]
+	// Enum: ["Stopped","Consistent","Reconciling","Restarting","Outdated"]
 	Status *string `json:"status"`
 
 	// Name of the auxiliary resource's deployment
@@ -93,7 +95,7 @@ var auxiliaryResourceDeploymentTypeStatusPropEnum []any
 
 func init() {
 	var res []string
-	if err := json.Unmarshal([]byte(`["Stopped","Consistent","Reconciling"]`), &res); err != nil {
+	if err := json.Unmarshal([]byte(`["Stopped","Consistent","Reconciling","Restarting","Outdated"]`), &res); err != nil {
 		panic(err)
 	}
 	for _, v := range res {
@@ -111,6 +113,12 @@ const (
 
 	// AuxiliaryResourceDeploymentStatusReconciling captures enum value "Reconciling"
 	AuxiliaryResourceDeploymentStatusReconciling string = "Reconciling"
+
+	// AuxiliaryResourceDeploymentStatusRestarting captures enum value "Restarting"
+	AuxiliaryResourceDeploymentStatusRestarting string = "Restarting"
+
+	// AuxiliaryResourceDeploymentStatusOutdated captures enum value "Outdated"
+	AuxiliaryResourceDeploymentStatusOutdated string = "Outdated"
 )
 
 // prop value enum

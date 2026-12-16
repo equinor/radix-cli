@@ -74,7 +74,7 @@ func GetReplicasForJob(apiClient *radixapi.Radixapi, appName, jobName string) Ge
 
 			if step.SubPipelineTaskStep == nil {
 				replicas = append(replicas, JobStep{
-					stepName:      step.Name,
+					stepName:      *step.Name,
 					componentName: component,
 					isSubPipeline: false,
 				})
@@ -82,7 +82,7 @@ func GetReplicasForJob(apiClient *radixapi.Radixapi, appName, jobName string) Ge
 			}
 
 			replicas = append(replicas, JobStep{
-				stepName:            step.Name,
+				stepName:            *step.Name,
 				componentName:       component,
 				containerName:       *step.SubPipelineTaskStep.KubeName,
 				isSubPipeline:       true,
