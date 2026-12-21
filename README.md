@@ -102,7 +102,12 @@ rx logout
 
 - **List applications:**
   ```
-  rx list applications
+  rx get application
+  ```
+
+- **Get environments for an application:**
+  ```
+  rx get environment --application <app-name>
   ```
 
 - **Get pipeline job logs:**
