@@ -31,12 +31,12 @@ func GetRadixApiForCommand(cmd *cobra.Command) (*radixapi.Radixapi, error) {
 	if err != nil {
 		return nil, err
 	}
-	authWriter, err := getAuthWriter(cmd)
+	context, cluster, apiEnvironment := getContextClusterApiEnvironment(cmd, radixConfig)
+	endpoint, err := getEndpoint("server-radix-api", apiEnvironment, context, cluster)
 	if err != nil {
 		return nil, err
 	}
-	context, cluster, apiEnvironment := getContextClusterApiEnvironment(cmd, radixConfig)
-	endpoint, err := getEndpoint("server-radix-api", apiEnvironment, context, cluster)
+	authWriter, err := getAuthWriter(cmd, context)
 	if err != nil {
 		return nil, err
 	}
@@ -54,12 +54,12 @@ func GetVulnerabilityScanApiForCommand(cmd *cobra.Command) (*vulnscanapi.Vulnsca
 	if err != nil {
 		return nil, err
 	}
-	authWriter, err := getAuthWriter(cmd)
+	context, cluster, apiEnvironment := getContextClusterApiEnvironment(cmd, radixConfig)
+	endpoint, err := getEndpoint("server-radix-vulnerability-scanner-api", apiEnvironment, context, cluster)
 	if err != nil {
 		return nil, err
 	}
-	context, cluster, apiEnvironment := getContextClusterApiEnvironment(cmd, radixConfig)
-	endpoint, err := getEndpoint("server-radix-vulnerability-scanner-api", apiEnvironment, context, cluster)
+	authWriter, err := getAuthWriter(cmd, context)
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +80,9 @@ func getContextClusterApiEnvironment(cmd *cobra.Command, config *radixconfig.Rad
 }
 
 func getEndpoint(service, env, context, cluster string) (string, error) {
+	if context == radixconfig.ContextRadixDev {
+		return getLocalEndpoint(service, env, cluster)
+	}
 	zoneDomain, defaultEnv, err := getPatternForContext(context)
 	if err != nil {
 		return "", err
@@ -102,7 +105,7 @@ func getTransport(endpoint string, authWriter runtime.ClientAuthInfoWriter, verb
 	return transport
 }
 
-func getAuthWriter(cmd *cobra.Command) (runtime.ClientAuthInfoWriter, error) {
+func getAuthWriter(cmd *cobra.Command, contextName string) (runtime.ClientAuthInfoWriter, error) {
 	token, err := getTokenFromFlagSet(cmd)
 	if err != nil {
 		return nil, err
@@ -110,6 +113,10 @@ func getAuthWriter(cmd *cobra.Command) (runtime.ClientAuthInfoWriter, error) {
 
 	if token != nil && *token != "" {
 		return httptransport.BearerToken(*token), nil
+	}
+
+	if contextName == radixconfig.ContextRadixDev {
+		return &clientAuthWriterAdapter{provider: auth.NewLocal()}, nil
 	}
 
 	provider, err := getAuthProvider()
@@ -121,7 +128,7 @@ func getAuthWriter(cmd *cobra.Command) (runtime.ClientAuthInfoWriter, error) {
 }
 
 type clientAuthWriterAdapter struct {
-	provider auth.Provider
+	provider auth.GetAccessTokener
 }
 
 func (a *clientAuthWriterAdapter) AuthenticateRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
@@ -140,8 +147,9 @@ func LoginCommand(ctx context.Context, useInteractiveLogin, useDeviceCode, useGi
 		return err
 	}
 	contextName := radixConfig.CustomConfig.Context
-	radixConfig = radixconfig.GetDefaultRadixConfig()
-	radixConfig.CustomConfig.Context = contextName
+	if contextName == radixconfig.ContextRadixDev {
+		return loginLocal(ctx, useDeviceCode, useGithubCredentials, azureClientId, federatedTokenFile, azureClientSecret)
+	}
 	provider, err := getAuthProvider()
 	if err != nil {
 		return err
@@ -151,6 +159,13 @@ func LoginCommand(ctx context.Context, useInteractiveLogin, useDeviceCode, useGi
 
 // LogoutCommand Logout command
 func LogoutCommand() error {
+	radixConfig, err := radixconfig.GetRadixConfig()
+	if err != nil {
+		return err
+	}
+	if radixConfig.CustomConfig.Context == radixconfig.ContextRadixDev {
+		return auth.NewLocal().Logout()
+	}
 	provider, err := getAuthProvider()
 	if err != nil {
 		return err
