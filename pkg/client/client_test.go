@@ -72,7 +72,7 @@ func TestLocalLoginAndLogoutKeepAzureSession(t *testing.T) {
 	require.NoError(t, os.WriteFile(localFile, []byte("local session"), 0600))
 
 	err := LoginCommand(context.Background(), false, true, false, "", "", "")
-	require.ErrorContains(t, err, "Azure authentication options")
+	require.ErrorContains(t, err, "azure authentication options")
 	require.NoError(t, LogoutCommand())
 	_, err = os.Stat(localFile)
 	require.ErrorIs(t, err, os.ErrNotExist)

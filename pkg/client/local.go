@@ -20,7 +20,7 @@ func getLocalEndpoint(service, env, cluster string) (string, error) {
 
 func loginLocal(ctx context.Context, useDeviceCode, useGithubCredentials bool, azureClientId, federatedTokenFile, azureClientSecret string) error {
 	if useDeviceCode || useGithubCredentials || azureClientId != "" || federatedTokenFile != "" || azureClientSecret != "" {
-		return errors.New("Azure authentication options are not supported in the radix-dev context")
+		return errors.New("azure authentication options are not supported in the radix-dev context")
 	}
 	return auth.NewLocal().Login(ctx)
 }

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -12,11 +13,14 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/gofrs/flock"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 )
@@ -169,4 +173,175 @@ func TestLocalRefreshFailureIsReported(t *testing.T) {
 	_, err := a.GetAccessToken(context.Background(), nil)
 	require.Error(t, err)
 	require.True(t, strings.Contains(err.Error(), "run rx login"))
+}
+
+func TestLocalRefreshConcurrentProcessesAndRequests(t *testing.T) {
+	var requests atomic.Int32
+	duplicate := make(chan struct{}, 1)
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) > 1 {
+			select {
+			case duplicate <- struct{}{}:
+			default:
+			}
+			http.Error(w, "refresh token already used", http.StatusBadRequest)
+			return
+		}
+		select {
+		case <-duplicate:
+		case <-time.After(500 * time.Millisecond):
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"new-access","refresh_token":"new-refresh","token_type":"Bearer","expires_in":3600}`)
+	}))
+	defer issuer.Close()
+
+	tokenFile := filepath.Join(t.TempDir(), "local.json")
+	newLocal := func() *Local {
+		return &Local{
+			oauth: oauth2.Config{ClientID: "radix-cli", Endpoint: oauth2.Endpoint{
+				TokenURL: issuer.URL, AuthStyle: oauth2.AuthStyleInParams,
+			}},
+			tokenFile: tokenFile,
+		}
+	}
+	require.NoError(t, newLocal().saveToken(&oauth2.Token{
+		AccessToken: "old-access", RefreshToken: "old-refresh", Expiry: time.Now().Add(-time.Minute),
+	}))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	var processes []*exec.Cmd
+	var inputs []io.WriteCloser
+	for range 2 {
+		cmd := exec.CommandContext(ctx, executable, "-test.run=^TestLocalRefreshProcessHelper$")
+		cmd.Env = append(os.Environ(), "RADIX_TEST_LOCAL_AUTH_HELPER=1", "RADIX_TEST_TOKEN_FILE="+tokenFile, "RADIX_TEST_TOKEN_URL="+issuer.URL)
+		stdin, err := cmd.StdinPipe()
+		require.NoError(t, err)
+		stdout, err := cmd.StdoutPipe()
+		require.NoError(t, err)
+		cmd.Stderr = os.Stderr
+		require.NoError(t, cmd.Start())
+		ready, err := bufio.NewReader(stdout).ReadString('\n')
+		require.NoError(t, err)
+		require.Equal(t, "ready\n", ready)
+		processes = append(processes, cmd)
+		inputs = append(inputs, stdin)
+	}
+
+	start := make(chan struct{})
+	results := make(chan error, 8)
+	for range cap(results) {
+		go func() {
+			<-start
+			token, err := newLocal().GetAccessToken(ctx, nil)
+			if err == nil && token.Token != "new-access" {
+				err = fmt.Errorf("unexpected access token %q", token.Token)
+			}
+			results <- err
+		}()
+	}
+	close(start)
+	for _, stdin := range inputs {
+		_, err := io.WriteString(stdin, "x")
+		require.NoError(t, err)
+		require.NoError(t, stdin.Close())
+	}
+	for range cap(results) {
+		require.NoError(t, <-results)
+	}
+	for _, cmd := range processes {
+		require.NoError(t, cmd.Wait())
+	}
+	require.EqualValues(t, 1, requests.Load())
+	data, err := os.ReadFile(tokenFile)
+	require.NoError(t, err)
+	var saved oauth2.Token
+	require.NoError(t, json.Unmarshal(data, &saved))
+	require.Equal(t, "new-refresh", saved.RefreshToken)
+}
+
+func TestLocalRefreshProcessHelper(t *testing.T) {
+	if os.Getenv("RADIX_TEST_LOCAL_AUTH_HELPER") != "1" {
+		t.Skip("subprocess helper")
+	}
+	a := &Local{
+		oauth: oauth2.Config{ClientID: "radix-cli", Endpoint: oauth2.Endpoint{
+			TokenURL: os.Getenv("RADIX_TEST_TOKEN_URL"), AuthStyle: oauth2.AuthStyleInParams,
+		}},
+		tokenFile: os.Getenv("RADIX_TEST_TOKEN_FILE"),
+	}
+	fmt.Println("ready")
+	var signal [1]byte
+	_, err := io.ReadFull(os.Stdin, signal[:])
+	require.NoError(t, err)
+	token, err := a.GetAccessToken(context.Background(), nil)
+	require.NoError(t, err)
+	require.Equal(t, "new-access", token.Token)
+}
+
+func TestLocalCredentialLockCancellation(t *testing.T) {
+	a := &Local{tokenFile: filepath.Join(t.TempDir(), "local.json")}
+	lock := flock.New(a.tokenFile + ".lock")
+	require.NoError(t, lock.Lock())
+	t.Cleanup(func() { require.NoError(t, lock.Unlock()) })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := a.GetAccessToken(ctx, nil)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestLocalLogoutWaitsForRefresh(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	issuer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"new-access","refresh_token":"new-refresh","token_type":"Bearer","expires_in":3600}`)
+	}))
+	defer issuer.Close()
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	a := &Local{
+		oauth: oauth2.Config{ClientID: "radix-cli", Endpoint: oauth2.Endpoint{
+			TokenURL: issuer.URL, AuthStyle: oauth2.AuthStyleInParams,
+		}},
+		tokenFile: filepath.Join(t.TempDir(), "local.json"),
+	}
+	require.NoError(t, a.saveToken(&oauth2.Token{
+		AccessToken: "old-access", RefreshToken: "old-refresh", Expiry: time.Now().Add(-time.Minute),
+	}))
+
+	refreshResult := make(chan error, 1)
+	go func() {
+		_, err := a.GetAccessToken(context.Background(), nil)
+		refreshResult <- err
+	}()
+	<-started
+	logoutStarted := make(chan struct{})
+	logoutResult := make(chan error, 1)
+	go func() {
+		close(logoutStarted)
+		logoutResult <- a.Logout()
+	}()
+	<-logoutStarted
+	select {
+	case err := <-logoutResult:
+		t.Fatalf("logout completed before the refresh: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(release)
+	require.NoError(t, <-refreshResult)
+	require.NoError(t, <-logoutResult)
+	_, err := os.Stat(a.tokenFile)
+	require.ErrorIs(t, err, os.ErrNotExist)
 }

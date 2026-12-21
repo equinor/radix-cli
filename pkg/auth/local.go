@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/equinor/radix-cli/pkg/config"
+	"github.com/gofrs/flock"
 	"github.com/pkg/browser"
 	"golang.org/x/oauth2"
 )
@@ -71,9 +72,9 @@ func (a *Local) login(ctx context.Context, listener net.Listener, openURL func(s
 		}
 		response := callback{code: r.URL.Query().Get("code")}
 		if oauthError := r.URL.Query().Get("error"); oauthError != "" {
-			response.err = fmt.Errorf("Keycloak login failed: %s", oauthError)
+			response.err = fmt.Errorf("keycloak login failed: %s", oauthError)
 		} else if response.code == "" {
-			response.err = errors.New("Keycloak login returned no authorization code")
+			response.err = errors.New("keycloak login returned no authorization code")
 		}
 		if response.err != nil {
 			http.Error(w, "Login failed. Return to the terminal.", http.StatusBadRequest)
@@ -105,18 +106,30 @@ func (a *Local) login(ctx context.Context, listener net.Listener, openURL func(s
 		if response.err != nil {
 			return response.err
 		}
-		token, err := a.oauth.Exchange(ctx, response.code, oauth2.VerifierOption(verifier))
-		if err != nil {
-			return fmt.Errorf("exchange Keycloak authorization code: %w", err)
-		}
-		if token.AccessToken == "" || token.RefreshToken == "" || token.Expiry.IsZero() {
-			return errors.New("Keycloak did not return an access token, expiry and refresh token")
-		}
-		return a.saveToken(token)
+		return a.withCredentialLock(ctx, func() error {
+			token, err := a.oauth.Exchange(ctx, response.code, oauth2.VerifierOption(verifier))
+			if err != nil {
+				return fmt.Errorf("exchange Keycloak authorization code: %w", err)
+			}
+			if token.AccessToken == "" || token.RefreshToken == "" || token.Expiry.IsZero() {
+				return errors.New("keycloak did not return an access token, expiry and refresh token")
+			}
+			return a.saveToken(token)
+		})
 	}
 }
 
 func (a *Local) GetAccessToken(ctx context.Context, _ []string) (AccessToken, error) {
+	var token AccessToken
+	err := a.withCredentialLock(ctx, func() error {
+		var err error
+		token, err = a.getAccessToken(ctx)
+		return err
+	})
+	return token, err
+}
+
+func (a *Local) getAccessToken(ctx context.Context) (AccessToken, error) {
 	data, err := os.ReadFile(a.tokenFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return AccessToken{}, errors.New("not logged in to radix-dev; run rx login")
@@ -136,7 +149,7 @@ func (a *Local) GetAccessToken(ctx context.Context, _ []string) (AccessToken, er
 		return AccessToken{}, fmt.Errorf("refresh radix-dev credentials (run rx login if the session expired): %w", err)
 	}
 	if refreshed.AccessToken == "" || refreshed.RefreshToken == "" || refreshed.Expiry.IsZero() {
-		return AccessToken{}, errors.New("Keycloak returned invalid refreshed credentials; run rx login")
+		return AccessToken{}, errors.New("keycloak returned invalid refreshed credentials; run rx login")
 	}
 	if refreshed.AccessToken != token.AccessToken || refreshed.RefreshToken != token.RefreshToken || !refreshed.Expiry.Equal(token.Expiry) {
 		if err := a.saveToken(refreshed); err != nil {
@@ -144,6 +157,24 @@ func (a *Local) GetAccessToken(ctx context.Context, _ []string) (AccessToken, er
 		}
 	}
 	return AccessToken{Token: refreshed.AccessToken, ExpiresOn: refreshed.Expiry}, nil
+}
+
+func (a *Local) withCredentialLock(ctx context.Context, operation func() error) (err error) {
+	// Keep the lock file stable across atomic credential-file replacements.
+	lock := flock.New(a.tokenFile + ".lock")
+	locked, err := lock.TryLockContext(ctx, 50*time.Millisecond)
+	if err != nil {
+		return fmt.Errorf("lock radix-dev credentials: %w", err)
+	}
+	if !locked {
+		return errors.New("could not lock radix-dev credentials")
+	}
+	defer func() {
+		if unlockErr := lock.Unlock(); unlockErr != nil {
+			err = errors.Join(err, fmt.Errorf("unlock radix-dev credentials: %w", unlockErr))
+		}
+	}()
+	return operation()
 }
 
 func (a *Local) saveToken(token *oauth2.Token) error {
@@ -170,8 +201,10 @@ func (a *Local) saveToken(token *oauth2.Token) error {
 }
 
 func (a *Local) Logout() error {
-	if err := os.Remove(a.tokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove radix-dev credentials: %w", err)
-	}
-	return nil
+	return a.withCredentialLock(context.Background(), func() error {
+		if err := os.Remove(a.tokenFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove radix-dev credentials: %w", err)
+		}
+		return nil
+	})
 }

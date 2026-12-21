@@ -18,6 +18,7 @@ require (
 	github.com/go-openapi/swag/jsonutils v0.30.1
 	github.com/go-openapi/swag/typeutils v0.30.1
 	github.com/go-openapi/validate v1.0.6
+	github.com/gofrs/flock v0.13.2
 	github.com/mattn/go-isatty v0.0.24
 	github.com/microsoft/kiota-authentication-azure-go v1.3.1
 	github.com/microsoftgraph/msgraph-sdk-go v1.105.0
