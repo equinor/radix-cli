@@ -110,6 +110,11 @@ rx logout
   rx get logs pipeline-job --application <app-name> --job <job-name>
   ```
 
+- **Get pipeline jobs:**
+  ```
+  rx get pipeline-job --application <app-name>
+  ```
+
 - **Validate a Radix config file:**
   ```
   rx validate radix-config --config-file ./radixconfig.yaml
