@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.41.0](https://github.com/equinor/radix-cli/compare/v1.40.4..v1.41.0) - 2026-12-23
+
+### 🚀 Features
+
+- Add command to get pipeline jobs for a specified application (#230) - ([dfc2dca](https://github.com/equinor/radix-cli/commit/dfc2dcaf4cf55614ccf4ab32fe8074fc1e20053f)) by @ingeknudsen in [#230](https://github.com/equinor/radix-cli/pull/230)
+
+- Add command to get environments for a given application (#229) - ([bb07f75](https://github.com/equinor/radix-cli/commit/bb07f759bd69999b805fc04b43fac6dceb740dac)) by @ingeknudsen in [#229](https://github.com/equinor/radix-cli/pull/229)
+
+
 ## [1.40.4](https://github.com/equinor/radix-cli/compare/v1.40.3..v1.40.4) - 2026-12-16
 
 ### 🐛 Bug Fixes
