@@ -64,7 +64,7 @@ var loginCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(loginCmd)
-	loginCmd.Flags().Bool(flagnames.UseInteractiveLogin, false, "Authenticate with Azure Interactive Login. Default if no other option is specified")
+	loginCmd.Flags().Bool(flagnames.UseInteractiveLogin, false, "Authenticate interactively. Default if no other option is specified")
 	loginCmd.Flags().Bool(flagnames.UseDeviceCode, false, "Authenticate with Azure Device Code")
 	loginCmd.Flags().Bool(flagnames.UseGithubCredentials, false, "Authenticate with Github Workload Identity")
 	loginCmd.Flags().String(flagnames.AzureClientId, "", "Authenticate with Azure Client Id and federated token or client secret")

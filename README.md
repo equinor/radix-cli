@@ -59,6 +59,13 @@ go install github.com/equinor/radix-cli/cli/rx@latest
 
 The `login` command authenticates your CLI session with Radix. Choose the method that best fits your environment:
 
+- **Radix Local:** Set the `radix-dev` context and log in with a local Keycloak account:
+  ```sh
+  rx set context -c radix-dev
+  rx login
+  ```
+  This opens a browser and uses `127.0.0.1:18000` for the callback. Follow the [Radix Local setup](https://github.com/equinor/radix-local#use-the-radix-cli), including trusting its root CA. Local and Azure sessions are stored separately.
+
 - **Azure Interactive Login (default):**  
   Opens a browser for interactive login.  
   ```

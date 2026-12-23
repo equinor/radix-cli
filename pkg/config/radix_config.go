@@ -28,7 +28,7 @@ const (
 var (
 	RadixConfigDir          = path.Join(getUserHomeDir(), radixConfigDir)
 	RadixConfigFileFullName = path.Join(RadixConfigDir, radixConfigFileName)
-	ValidContexts           = []string{ContextProduction, ContextPlatform, ContextPlatform2, ContextPlatform3, ContextPlayground, ContextDevelopment}
+	ValidContexts           = []string{ContextProduction, ContextPlatform, ContextPlatform2, ContextPlatform3, ContextPlayground, ContextDevelopment, ContextRadixDev}
 	ValidOutputs            = []string{"json", "text"}
 )
 
