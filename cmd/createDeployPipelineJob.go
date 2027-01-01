@@ -128,7 +128,7 @@ func validateCommitID(commitID string) error {
 	if len(commitID) == 0 {
 		return nil
 	}
-	re, err := regexp.Compile("^[a-f0-9]{40}$")
+	re, err := regexp.Compile("^([a-f0-9]{40}|[a-f0-9]{64})$")
 	if err != nil {
 		return fmt.Errorf("error compiling the regex for the GitHub CommitID: %w", err)
 	}
@@ -144,7 +144,7 @@ func init() {
 	createDeployPipelineJobCmd.Flags().StringP(flagnames.Environment, "e", "", "Target environment to deploy in ('prod', 'dev', 'playground')")
 	createDeployPipelineJobCmd.Flags().StringP(flagnames.User, "u", "", "The user who triggered the deploy")
 	createDeployPipelineJobCmd.Flags().StringToStringP(flagnames.ImageTagName, "t", map[string]string{}, "Image tag name for a component: component-name=tag-name. Multiple pairs can be specified.")
-	createDeployPipelineJobCmd.Flags().StringP(flagnames.CommitID, "i", "", "An optional 40 character commit id to tag the new pipeline job")
+	createDeployPipelineJobCmd.Flags().StringP(flagnames.CommitID, "i", "", "An optional 40- or 64-character commit ID to tag the new pipeline job")
 	createDeployPipelineJobCmd.Flags().StringSliceP(flagnames.Component, "n", []string{}, "Optional component to deploy, when only specific component need to be deployed. Multiple components can be specified.")
 	createDeployPipelineJobCmd.Flags().BoolP(flagnames.Follow, "f", false, "Follow deploy")
 	_ = createDeployPipelineJobCmd.RegisterFlagCompletionFunc(flagnames.Application, completion.ApplicationCompletion)

@@ -175,7 +175,7 @@ func init() {
 	createJobCmd.AddCommand(createPromotePipelineJobCmd)
 	createPromotePipelineJobCmd.Flags().StringP(flagnames.Application, "a", "", "Name of the application to be promoted")
 	createPromotePipelineJobCmd.Flags().StringP(flagnames.Deployment, "d", "", "(Optional) Name of a deployment to be promoted. This cannot be used together with the option commitID")
-	createPromotePipelineJobCmd.Flags().StringP(flagnames.CommitID, "i", "", "(Optional) An optional 40 character commitID of the deployment to promote. This cannot be used together with an option deployment. The latest deployment is promoted if there are multiple deployments with the same commitID")
+	createPromotePipelineJobCmd.Flags().StringP(flagnames.CommitID, "i", "", "(Optional) The 40- or 64-character commit ID of the deployment to promote. This cannot be used together with an option deployment. The latest deployment is promoted if there are multiple deployments with the same commitID")
 	createPromotePipelineJobCmd.Flags().StringP(flagnames.FromEnvironment, "", "", "The deployment source environment")
 	createPromotePipelineJobCmd.Flags().StringP(flagnames.ToEnvironment, "", "", "The deployment target environment")
 	createPromotePipelineJobCmd.Flags().StringP(flagnames.User, "u", "", "The user who triggered the promote pipeline job")
